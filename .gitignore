@@ -1,0 +1,3 @@
+*.npz
+docs/*.pdf
+report/*.typ
