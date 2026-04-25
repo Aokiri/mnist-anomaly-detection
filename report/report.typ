@@ -3,6 +3,8 @@
 #set page(
   paper: "a4",
   margin: (x: 1.8cm, y: 2cm),
+  numbering: "1",
+  number-align: center + bottom,
 )
 
 #set text(
@@ -22,6 +24,9 @@
 
 // Tables: "Table I", "Table II", ... (Roman numerals, IEEE style)
 #show figure.where(kind: table): set figure(supplement: "Table", numbering: "I")
+
+// Figures: Caption in italic
+#show figure.caption: set text(size: 9pt)
 
 // ========== TITLE BLOCK ==========
 
@@ -48,14 +53,16 @@
 #block(inset: (x: 1.5cm))[
   #text(size: 9.5pt)[
     We train a fully-connected autoencoder on a subset of MNIST (digits 0--3,
-    5--7, 9) and use per-sample reconstruction error as an anomaly score to
-    detect digit 4. Hyperparameters are selected on a dev set that includes
-    digit 8 as a soft anomaly proxy; digit 4 is touched exactly once during
-    final evaluation. The best configuration (latent dimension $d = 8$,
-    encoder widths $(512, 128)$) achieves AUC = 0.9638 on the dev set and
-    AUC = 0.9317 on the held-out test set, with recall = 0.8625 and
-    F1 = 0.5780. A PCA baseline under the same protocol achieves AUC = 0.8165,
-    confirming that non-linear compression adds meaningful signal for this task.
+  5--7, 9) and use per-sample reconstruction error as an anomaly score to
+  detect digit~4. Hyperparameters are selected on a dev set that includes
+  digit~8 as an anomaly proxy; digit~4 is touched exactly once during final
+  evaluation. The best configuration ($d = 8$, encoder widths $(512, 128)$)
+  achieves AUC = 0.9638 on the dev set and AUC = 0.9317 on the held-out
+  test set, with recall = 0.8625 and F1 = 0.5780. A PCA baseline under the
+  same protocol achieves AUC = 0.8165, confirming that non-linear compression
+  adds meaningful signal for this task. Qualitative analysis shows that most
+  false negatives share visual features with digit~9, explaining the overlap
+  observed in the learned latent space.
   ]
 ]
 
@@ -69,26 +76,37 @@
 
 = Introduction
 
-Anomaly detection is the problem of identifying samples that deviate from a
-learned notion of normality, without labeled anomalies at training time.
-Autoencoders are a natural fit for this setting: trained exclusively on normal
-data, they learn a compact representation of the normal distribution.
-Samples outside that distribution reconstruct poorly, producing a higher
-reconstruction error that serves as the anomaly score @ruff2021.
+A common unsupervised approach to anomaly detection is to train a model
+exclusively on normal data and use reconstruction quality as a proxy for
+normality: samples the model cannot reconstruct well are likely outside
+the normal distribution and are flagged as anomalies @ruff2021.
+Autoencoders are well suited to this setting. The encoder maps each input
+to a compact latent representation; the decoder reconstructs the input
+from it. A sample from an unseen class maps to a point the decoder cannot
+invert accurately, producing a high reconstruction error that serves as
+the anomaly score.
 
-We apply this approach to MNIST, treating digit 4 as the anomaly class and
-training only on the remaining digits. A separate held-out digit (8) acts as
-an anomaly proxy for hyperparameter selection, keeping the true anomaly class
-unseen until final evaluation. We compare the autoencoder against a PCA
-baseline to assess the contribution of non-linear compression, and examine
-the latent space qualitatively via t-SNE.
+We apply this approach to MNIST, treating digit~4 as the anomaly class
+and training only on the remaining digits. To keep the true anomaly class
+unseen until final evaluation, we use digit~8 as a held-out proxy for
+hyperparameter selection. We run two hyperparameter sweeps (latent
+dimension and encoder width) and compare the best configuration against a
+PCA baseline to assess whether non-linear compression adds signal beyond
+what a linear method can capture. The latent space is examined
+qualitatively via t-SNE.
+
+The full implementation is available in the accompanying notebook
+(#text(font: "New Computer Modern Mono")[src/main.ipynb]).
 
 = Data and Experimental Setup
 
 == Dataset and Splits
 
-The dataset is a course-specific variant of MNIST with pixel values
-normalized to $[0, 1]$ (float32) and one-hot encoded labels. We partition
+The dataset used is a course-specific variant of MNIST. It differs from
+standard sources in format only: pixel values are pre-normalized to
+$[0, 1]$ as float32 and labels are one-hot encoded. As a result, the
+usual preprocessing steps (normalization, label extraction) are not
+required and the data can be used directly after loading. We partition
 samples by digit into three groups:
 
 - *Training set (rest):* digits 0--3, 5--7, 9. Used exclusively for training.
@@ -96,8 +114,6 @@ samples by digit into three groups:
   hyperparameter selection; digit 8 acts as a soft anomaly proxy.
 - *Test set (4):* test split of digit 4. Touched exactly once, during
   final evaluation.
-
-#colbreak()
 
 == Evaluation Protocol
 
@@ -116,7 +132,7 @@ The autoencoder maps $bold(x) in RR^784$ to a latent vector $bold(z) in RR^d$
 and back. Encoder and decoder are symmetric fully-connected networks with ReLU
 activations; the decoder output uses Sigmoid to keep reconstructions in
 $[0, 1]$. The model is trained to minimize MSE between input and reconstruction
-on the rest partition only.
+on the rest partition only. Training uses the Adam optimizer with a learning rate of 1e-3, a batch size of 128, and runs for 20 epochs.
 
 = Experiments
 
@@ -135,7 +151,7 @@ We sweep $d in {2, 4, 8, 16, 32}$ with fixed encoder widths $(256, 64)$.
     table.hline(),
     [*$d$*],   [2],    [4],    [*8*],      [16],   [32],
     table.hline(stroke: 0.4pt),
-    [*AUC*],   [--],   [--],   [*0.9477*], [--],   [--],
+    [*AUC*],   [0.8647],   [0.9346],   [*0.9477*], [0.9474],   [0.9276],
     table.hline(),
   ),
   caption: [Dev set AUC across latent dimensions. Best in bold.],
@@ -145,9 +161,8 @@ The best value is $d = 8$: lower dimensions compress too aggressively and
 lose structure; higher dimensions allow the model to memorize normal variation,
 reducing the reconstruction gap for anomalies.
 
-// Replace rect with: image("../results/figures/auc_vs_nz.png", width: 100%)
 #figure(
-  rect(width: 100%, height: 3.5cm, fill: luma(230)),
+  image("../results/figures/exp1_auc_vs_nz.png", width: 100%),
   caption: [Dev set AUC vs. latent dimension $d$.],
 ) <fig:nz>
 
@@ -202,8 +217,9 @@ set) and uses the reconstruction error in pixel space as the anomaly score.
   ],
 ) <tab:pca>
 
-The autoencoder outperforms PCA by 0.147 AUC points, confirming that
-non-linear representations capture structure that linear methods miss.
+The autoencoder outperforms PCA by 0.147 AUC points, consistent with
+findings in @ruff2021 that non-linear methods capture structure that
+linear baselines miss.
 
 = Final Evaluation
 
@@ -213,9 +229,8 @@ The decision threshold is selected on the dev set by maximizing Youden's J
 on the ROC curve (@fig:roc). The selected threshold (0.024015) yields
 TPR = 0.9723 and FPR = 0.1370.
 
-// Replace rect with: image("../results/figures/roc_curve.png", width: 100%)
 #figure(
-  rect(width: 100%, height: 3.8cm, fill: luma(230)),
+  image("../results/figures/roc_curve.png", width: 100%),
   caption: [ROC curve on the dev set. The selected threshold is marked.],
 ) <fig:roc>
 
@@ -231,78 +246,105 @@ positives than true positives. AUC, which is threshold-independent, is the
 more meaningful metric here; the recall of 0.8625 confirms that the model
 correctly flags most anomalies.
 
-// Replace rect with: image("../results/figures/score_distribution.png", width: 100%)
 #figure(
-  rect(width: 100%, height: 3.2cm, fill: luma(230)),
+  image("../results/figures/final_score_distribution.png", width: 100%),
   caption: [
-    Reconstruction error distribution on the dev set.
-    Normal samples (rest) concentrate near zero; digit 8 and
-    digit 4 shift right.
+  Reconstruction error distribution on the test set.
+  Normal samples (rest) concentrate near zero; digit~4
+  (anomaly) shifts right, with the selected threshold shown.
   ],
 ) <fig:dist>
 
+#colbreak()
+
 == Qualitative Analysis
 
-The t-SNE projection of the latent space (@fig:tsne) shows that digit 4
-forms a cluster clearly separated from the rest digits, with false negatives
-concentrated near digit 9 -- consistent with the visual similarity between
-these two classes (shared diagonal stroke). @fig:recon confirms this: the
-model reconstructs digit 4 with visible artifacts, while normal digits are
-reproduced faithfully.
+The t-SNE projection of the latent space (@fig:tsne) shows digit~4 (red)
+overlapping with one of the rest-class clusters rather than occupying a
+clearly separate region. Since the rest digits share a single color in
+the visualization, the identity of that cluster is not directly readable
+from the plot; @fig:fn resolves this: the digit~4 samples the model
+failed to flag closely resemble digit~9, sharing its open diagonal stroke.
+Digit~8 (orange), by contrast, appears scattered between two distinct
+rest-class clusters rather than grouping with any single class -- consistent
+with its higher reconstruction error despite not being the target anomaly.
 
-// Replace rect with: image("../results/figures/tsne.png", width: 100%)
 #figure(
-  rect(width: 100%, height: 3.2cm, fill: luma(230)),
+  image("../results/figures/exp4_tsne.png", width: 100%),
   caption: [
     t-SNE of the latent space. Digit 4 forms a distinct cluster;
     false negatives overlap with digit 9.
   ],
 ) <fig:tsne>
 
-// Replace rect with: image("../results/figures/reconstructions.png", width: 100%)
 #figure(
-  rect(width: 100%, height: 3.2cm, fill: luma(230)),
+  image("../results/figures/qualitative_false_negatives.png", width: 100%),
   caption: [
-    Reconstruction examples. Low-error normal digits (left) vs.
-    high-error anomalies -- digit 4 (right).
+    False negatives: digit 4 samples that the model classified as normal.
+    Most share the diagonal stroke of digit 9, consistent with the
+    latent space overlap visible in @fig:tsne.
   ],
-) <fig:recon>
+) <fig:fn>
 
 = Discussion
 
-*Dev AUC vs. test AUC.* The model achieves 0.9638 on the dev set but 0.9317
-on test/4. The gap is explained by the different detection difficulty of the
-two anomaly classes. Digit 8, used as the dev anomaly proxy, has a double-loop
-structure with no analogue in the training distribution, making it
-structurally more foreign than digit 4. Digit 4 overlaps with digits 7 and
-9 in the training set, which provides a smoother path to low reconstruction
-error and a harder separation problem. The dev set is therefore a slightly
-optimistic proxy for the final task.
+*Modular design.* The autoencoder is implemented as three separate
+classes -- Encoder, Decoder, and AutoEncoder -- rather than a flat
+sequential pipeline. This made it possible to access the encoder
+independently for the t-SNE visualization without passing through
+the decoder, and to implement the hyperparameter sweeps as a loop
+over configurations without rewriting any model code. The training
+function follows the same principle: all parameters are explicit
+arguments with no hardcoded values.
 
-*Discarded experiments.* We initially ran a sweep over activation functions
-(ReLU vs. LeakyReLU). The AUC difference was 0.0045 on the dev set, which
-is well within noise for this setup. We replaced that experiment with the PCA
-baseline, which answers a more fundamental question: does non-linearity
-actually help? The 0.147 AUC gap confirms it does.
+*A premature conclusion from the baseline.* The course-specific MNIST
+file provides data already normalized to $[0, 1]$. Early in development,
+before verifying this, a baseline model with $d = 16$ appeared to
+reconstruct digits acceptably, which led to a preliminary conclusion
+that $d = 16$ was sufficient. After identifying the data format and
+rerunning under the correct assumptions, the full sweep showed that
+$d = 8$ performs best.
 
-*Threshold calibration.* The decision threshold is calibrated on the dev set
-anomaly (digit 8), not on digit 4. Because digit 8 produces higher
-reconstruction error, the operating point obtained via Youden's J optimizes
-for a slightly different score distribution than the one seen at test time.
-A more robust protocol would hold out a small labeled set of the true anomaly
-class for threshold calibration, at the cost of the strict one-touch guarantee.
+*Dev AUC vs. test AUC.* The model achieves AUC = 0.9638 on the dev set
+but AUC = 0.9317 on test/4. The gap reflects the different detection
+difficulty of the two anomaly classes. Digit~8, used as the dev proxy,
+has a double-loop structure with no analogue in the training distribution,
+making it structurally more foreign than digit~4. Digit~4, by contrast,
+shares strokes with digits 7 and 9 -- both present in training -- so the
+model can approximate its structure and produce a lower reconstruction
+error. This is consistent with the per-class error analysis: digit~8
+yields higher reconstruction error than digit~4, and even digit~9 (a
+normal class) reconstructs more smoothly than digit~8. The dev set is
+therefore a slightly optimistic proxy for the final task.
+
+*Discarded experiments.* We initially ran a sweep over activation
+functions (ReLU vs. LeakyReLU). The AUC difference was 0.0045 on the
+dev set, well within noise for this setup. We replaced that experiment
+with the PCA baseline, which answers a more fundamental question: does
+non-linearity actually help? The 0.147 AUC gap confirms it does.
+
+*Threshold calibration.* The threshold selection criterion was informed
+by our reading of @ruff2021, which surveys evaluation practices for
+anomaly detection; we adopted Youden's J statistic ($"TPR" - "FPR"$) as
+the operating point criterion on the dev set ROC curve. Because digit~8
+produces higher reconstruction error than digit~4, this operating point
+is calibrated to a score distribution that does not fully match the one
+seen at test time. A more robust protocol would require a small labeled
+set of the true anomaly class for threshold calibration, at the cost of
+the strict one-touch guarantee maintained throughout this project.
 
 = Conclusion
 
-A fully-connected autoencoder trained on MNIST digits 0--3, 5--7, and 9
-detects digit 4 as an anomaly with AUC = 0.9317 and recall = 0.8625 on a
-held-out test set. The best configuration uses latent dimension $d = 8$ and
-encoder widths $(512, 128)$. A PCA baseline under the same protocol achieves
-AUC = 0.8165, confirming that non-linear compression is meaningful for this
-task. The main limitation is that the dev anomaly (digit 8) is structurally
-more distinctive than the test anomaly (digit 4), so dev AUC overestimates
-test performance; threshold calibration on the true anomaly class would
-give a better-calibrated operating point.
+A fully-connected autoencoder trained on MNIST digits 0--3, 5--7, and~9
+detects digit~4 as an anomaly with AUC = 0.9317 and recall = 0.8625 on
+a held-out test set. The best configuration uses latent dimension $d = 8$
+and encoder widths $(512, 128)$. A PCA baseline under the same protocol
+achieves AUC = 0.8165, confirming that non-linear compression adds
+meaningful signal for this task. The main limitation is the mismatch
+between the dev anomaly (digit~8) and the true anomaly (digit~4): because
+digit~8 is structurally more distinctive, dev AUC overestimates test
+performance and the threshold is not optimally calibrated for the final
+evaluation.
 
 #bibliography("../docs/references.bib", style: "ieee")
 

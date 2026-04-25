@@ -4,3 +4,4 @@ __pycache__/
 
 docs/*.pdf
 report/*.pdf
+report/draft.typ
