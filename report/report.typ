@@ -289,7 +289,7 @@ with its higher reconstruction error despite not being the target anomaly.
 = Discussion
 
 *Modular design.* The autoencoder is implemented as three separate
-classes -- Encoder, Decoder, and AutoEncoder -- rather than a flat
+classes (Encoder, Decoder, and AutoEncoder) rather than a flat
 sequential pipeline. This made it possible to access the encoder
 independently for the t-SNE visualization without passing through
 the decoder, and to implement the hyperparameter sweeps as a loop
@@ -310,7 +310,7 @@ but AUC = 0.9317 on test/4. The gap reflects the different detection
 difficulty of the two anomaly classes. Digit~8, used as the dev proxy,
 has a double-loop structure with no analogue in the training distribution,
 making it structurally more foreign than digit~4. Digit~4, by contrast,
-shares strokes with digits 7 and 9 -- both present in training -- so the
+shares strokes with digits 7 and 9 (both present in training) so the
 model can approximate its structure and produce a lower reconstruction
 error. This is consistent with the per-class error analysis: digit~8
 yields higher reconstruction error than digit~4, and even digit~9 (a
