@@ -38,7 +38,7 @@
   #v(6pt)
   #text(size: 10pt)[Alan Dominguez]
   #v(2pt)
-  #text(size: 9pt, fill: gray)[
+  #text(size: 8pt)[
     Unsupervised Learning -- Midterm Project \
     Scuola universitaria professionale della Svizzera italiana, Spring 2026
   ]
@@ -60,9 +60,9 @@
   achieves AUC = 0.9638 on the dev set and AUC = 0.9317 on the held-out
   test set, with recall = 0.8625 and F1 = 0.5780. A PCA baseline under the
   same protocol achieves AUC = 0.8165, confirming that non-linear compression
-  adds meaningful signal for this task. Qualitative analysis shows that most
-  false negatives share visual features with digit~9, explaining the overlap
-  observed in the learned latent space.
+  extracts meaningful information for this task. Qualitative analysis shows 
+  that most false negatives share visual features with digit~9, explaining 
+  the overlap observed in the learned latent space. 
   ]
 ]
 
@@ -132,7 +132,7 @@ The autoencoder maps $bold(x) in RR^784$ to a latent vector $bold(z) in RR^d$
 and back. Encoder and decoder are symmetric fully-connected networks with ReLU
 activations; the decoder output uses Sigmoid to keep reconstructions in
 $[0, 1]$. The model is trained to minimize MSE between input and reconstruction
-on the rest partition only. Training uses the Adam optimizer with a learning rate of 1e-3, a batch size of 128, and runs for 20 epochs.
+on the rest partition only. Training uses the Adam optimizer with a learning rate of $10^(-3)$, a batch size of 128, and runs for 20 epochs.
 
 = Experiments
 
@@ -141,7 +141,6 @@ on the rest partition only. Training uses the Adam optimizer with a learning rat
 We sweep $d in {2, 4, 8, 16, 32}$ with fixed encoder widths $(256, 64)$.
 @tab:nz summarizes dev set AUC for each value.
 
-// Fill in the remaining AUC values from your notebook output (results_nz).
 #figure(
   table(
     columns: 6,
@@ -157,13 +156,20 @@ We sweep $d in {2, 4, 8, 16, 32}$ with fixed encoder widths $(256, 64)$.
   caption: [Dev set AUC across latent dimensions. Best in bold.],
 ) <tab:nz>
 
-The best value is $d = 8$: lower dimensions compress too aggressively and
-lose structure; higher dimensions allow the model to memorize normal variation,
-reducing the reconstruction gap for anomalies.
+The best value is $d = 8$: $d = 2$ drops to AUC = 0.8647,
+suggesting insufficient capacity to represent the normal
+class; higher dimensions recover little additional signal
+and risk narrowing the reconstruction gap for anomalies.
+@fig:nz includes the PCA curve at equivalent dimensionalities 
+for reference; the autoencoder leads consistently across all 
+values of $d$.
 
 #figure(
   image("../results/figures/exp1_auc_vs_nz.png", width: 100%),
-  caption: [Dev set AUC vs. latent dimension $d$.],
+  caption: [
+    Dev set AUC vs. latent dimension $d$, for the autoencoder 
+    and the PCA baseline at equivalent dimensionalities.
+    ],
 ) <fig:nz>
 
 == Encoder Width
@@ -215,11 +221,12 @@ set) and uses the reconstruction error in pixel space as the anomaly score.
   caption: [
     PCA baseline vs. best autoencoder on the dev set. Best in bold.
   ],
-) <tab:pca>
+) <tab:pca> 
 
 The autoencoder outperforms PCA by 0.147 AUC points, consistent with
 findings in @ruff2021 that non-linear methods capture structure that
-linear baselines miss.
+linear baselines miss. The full comparison across all dimensionalities 
+is shown in @fig:nz.
 
 = Final Evaluation
 
@@ -255,25 +262,23 @@ correctly flags most anomalies.
   ],
 ) <fig:dist>
 
-#colbreak()
-
 == Qualitative Analysis
 
-The t-SNE projection of the latent space (@fig:tsne) shows digit~4 (red)
-overlapping with one of the rest-class clusters rather than occupying a
-clearly separate region. Since the rest digits share a single color in
-the visualization, the identity of that cluster is not directly readable
-from the plot; @fig:fn resolves this: the digit~4 samples the model
-failed to flag closely resemble digit~9, sharing its open diagonal stroke.
-Digit~8 (orange), by contrast, appears scattered between two distinct
-rest-class clusters rather than grouping with any single class -- consistent
-with its higher reconstruction error despite not being the target anomaly.
+The t-SNE projection (@fig:tsne) colors each digit class independently.
+Digit~4 (red) overlaps with the digit~9 cluster, which explains the
+false negatives: samples the model failed to flag share the open diagonal
+stroke of digit~9 (@fig:fn), so the encoder maps them to a similar
+region of the latent space. Digit~8 (orange), by contrast, does not
+group with any single rest-class cluster -- it scatters between two
+distinct regions, consistent with its higher reconstruction error despite
+not being the target anomaly.
 
 #figure(
   image("../results/figures/exp4_tsne.png", width: 100%),
   caption: [
-    t-SNE of the latent space. Digit 4 forms a distinct cluster;
-    false negatives overlap with digit 9.
+    t-SNE of the latent space, colored by digit class. Digit~4 (red)
+    overlaps with the digit~9 cluster; digit~8 (orange) scatters across
+    two rest-class regions rather than grouping with any single class.
   ],
 ) <fig:tsne>
 
@@ -296,14 +301,6 @@ the decoder, and to implement the hyperparameter sweeps as a loop
 over configurations without rewriting any model code. The training
 function follows the same principle: all parameters are explicit
 arguments with no hardcoded values.
-
-*A premature conclusion from the baseline.* The course-specific MNIST
-file provides data already normalized to $[0, 1]$. Early in development,
-before verifying this, a baseline model with $d = 16$ appeared to
-reconstruct digits acceptably, which led to a preliminary conclusion
-that $d = 16$ was sufficient. After identifying the data format and
-rerunning under the correct assumptions, the full sweep showed that
-$d = 8$ performs best.
 
 *Dev AUC vs. test AUC.* The model achieves AUC = 0.9638 on the dev set
 but AUC = 0.9317 on test/4. The gap reflects the different detection
